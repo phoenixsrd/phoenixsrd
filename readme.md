@@ -18,7 +18,7 @@ Portfólio pessoal de **phoenixsrd**, desenvolvido para apresentar projetos, tec
 
 Este é um site estático composto por `index.html`, `sw.js` e `manifest.json`. O JavaScript embutido no `index.html` consulta o perfil e os repositórios públicos de `phoenixsrd` usando a API do GitHub, monta as seções da página e aplica os filtros sem necessidade de backend próprio.
 
-O `sw.js` transforma o portfólio em uma PWA simples: arquivos do mesmo domínio usam cache-first, enquanto a API do GitHub e os CDNs permanecem em modo network-only para preservar dados atualizados.
+O `sw.js` transforma o portfólio em uma PWA simples: o HTML usa network-first (deploy novo chega ao visitante recorrente, cache como fallback offline) e os demais arquivos do mesmo domínio usam stale-while-revalidate, enquanto a API do GitHub e os CDNs permanecem em modo network-only para preservar dados atualizados.
 
 ## Estrutura
 
@@ -48,3 +48,10 @@ As informações estáticas ficam no objeto `CONFIG` dentro do `index.html`. Ali
 > As consultas usam a API pública do GitHub e estão sujeitas ao limite de requisições por IP. Este repositório apresenta o portfólio; cada ferramenta tem sua própria documentação e forma de execução.
 
 ⭐ Se este trabalho foi útil ou interessante, considere deixar uma estrela.
+
+## Segurança
+
+- Campos vindos da API do GitHub (`homepage`, `html_url`, `language`, mensagem de erro, avatar) são escapados e/ou validados com `safeUrl()` (só `http:`/`https:` viram `href`), como defesa em profundidade. Há CSP via `<meta>` (script inline, por isso `'unsafe-inline'` em `script-src`) e timeout de 15s nas chamadas à API.
+- O service worker usa **network-first para HTML** (cache `phoenixsrd-v2`): após um deploy, o visitante recorrente recebe a versão nova e o cache só serve de fallback offline. Caminhos são relativos, sem assumir deploy na raiz.
+- Não há segredos nem variáveis de ambiente: só a API pública do GitHub, sem autenticação.
+- Testes estáticos (parse e padrões, sem executar o site): `node tests/static-check.mjs`. O Dependabot acompanha as GitHub Actions; o workflow de CI (`.github/workflows/ci.yml`) não pôde ser enviado pelo app do Muse (403, sem permissão de workflows) e precisa ser adicionado pelo dono do repositório para rodar o mesmo teste em push/PR.

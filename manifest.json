@@ -10,15 +10,9 @@
   "icons": [
     {
       "src": "https://github.com/phoenixsrd.png",
-      "sizes": "192x192",
+      "sizes": "any",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "https://github.com/phoenixsrd.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }

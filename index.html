@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://api.github.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <title>phoenixsrd — Portfólio</title>
 
 <!-- SEO -->
@@ -351,7 +353,7 @@
     </div>
     <div class="contributions-wrap reveal">
       <div class="contributions-title">contribuições — último ano</div>
-      <img id="contrib-chart" src="" alt="Gráfico de contribuições GitHub" loading="lazy">
+      <img id="contrib-chart" alt="Gráfico de contribuições GitHub" loading="lazy">
     </div>
   </div>
 </section>
@@ -536,8 +538,19 @@ const DC_SVG=`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor
 const TW_SVG=`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>`;
 
 // ── GitHub API helper ─────────────────────────────────────────
+
 async function ghFetch(path){
-  const r = await fetch(`https://api.github.com/${path}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/${path}`, { signal: controller.signal });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('Tempo esgotado ao consultar a API do GitHub (15s).');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
   if(!r.ok){
     const isRateLimit = r.status===403||r.status===429;
     if(isRateLimit){
@@ -548,6 +561,14 @@ async function ghFetch(path){
     throw new Error(`Erro ${r.status}: ${r.statusText}`);
   }
   return r.json();
+}
+
+// Campos da API são dados: só http/https viram href.
+function safeUrl(value){
+  try {
+    const url = new URL(String(value || ''));
+    return (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : null;
+  } catch { return null; }
 }
 
 function escapeHtml(str){
@@ -617,7 +638,7 @@ function buildFilterBar(repos){
       btn.className = 'filter-btn';
       btn.dataset.lang = lang;
       const color = LANG_COLOR[lang]||'#888';
-      btn.innerHTML = `<span class="filter-dot" style="background:${color}"></span>${lang}<span class="filter-count">${count}</span>`;
+      btn.innerHTML = `<span class="filter-dot" style="background:${color}"></span>${escapeHtml(lang)}<span class="filter-count">${Number(count)||0}</span>`;
       bar.appendChild(btn);
     });
 
@@ -655,7 +676,9 @@ function renderCards(repos){
   }
   grid.innerHTML='';
   repos.forEach(r=>{
-    const live = r.homepage&&r.homepage.trim()!=='';
+    const homepageUrl = safeUrl(r.homepage);
+    const repoUrl = safeUrl(r.html_url) || '#';
+    const live = Boolean(homepageUrl);
     const lc   = LANG_COLOR[r.language]||'#888';
     const desc = escapeHtml(DESCRIPTIONS[r.name] || r.description || 'Sem descrição — acesse o repositório para mais detalhes.');
     const card = document.createElement('div');
@@ -665,17 +688,17 @@ function renderCards(repos){
       <div class="project-header">
         <div class="project-icon">${getIcon(r.name)}</div>
         <div class="project-links">
-          ${live?`<a href="${r.homepage}" target="_blank" rel="noopener" class="project-link" title="Site ao vivo">${LK_SVG}</a>`:''}
-          <a href="${r.html_url}" target="_blank" rel="noopener" class="project-link" title="GitHub">${GH_SVG}</a>
+          ${live?`<a href="${escapeHtml(homepageUrl)}" target="_blank" rel="noopener noreferrer" class="project-link" title="Site ao vivo">${LK_SVG}</a>`:''}
+          <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer" class="project-link" title="GitHub">${GH_SVG}</a>
         </div>
       </div>
-      <a href="${r.html_url}" target="_blank" rel="noopener" class="project-name">${escapeHtml(r.name)}</a>
+      <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer" class="project-name">${escapeHtml(r.name)}</a>
       <p class="project-desc">${desc}</p>
       <div class="project-footer">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          ${r.language?`<span class="lang-badge"><span class="lang-dot" style="background:${lc}"></span>${r.language}</span>`:''}
-          <span class="meta-badge">${ST_SVG} ${r.stargazers_count}</span>
-          <span class="meta-badge">${FK_SVG} ${r.forks_count}</span>
+          ${r.language?`<span class="lang-badge"><span class="lang-dot" style="background:${lc}"></span>${escapeHtml(r.language)}</span>`:''}
+          <span class="meta-badge">${ST_SVG} ${Number(r.stargazers_count)||0}</span>
+          <span class="meta-badge">${FK_SVG} ${Number(r.forks_count)||0}</span>
         </div>
         ${live?`<span class="live-badge"><span class="live-dot"></span>live</span>`:''}
       </div>`;
@@ -689,7 +712,7 @@ function renderStats(all){
   const own    = all.filter(r=>!r.fork);
   const stars  = own.reduce((s,r)=>s+r.stargazers_count,0);
   const forks  = own.reduce((s,r)=>s+r.forks_count,0);
-  const deploys= own.filter(r=>r.homepage&&r.homepage.trim()).length;
+  const deploys= own.filter(r=>safeUrl(r.homepage)).length;
   const langs  = new Set(own.map(r=>r.language).filter(Boolean)).size;
   const grid   = document.getElementById('stats-grid');
 
@@ -738,10 +761,14 @@ async function loadProfile(){
     const u = await ghFetch(`users/${GH_USER}`);
     document.getElementById('hero-name').textContent       = u.login;
     document.getElementById('footer-name').textContent     = u.login;
-    document.getElementById('footer-github-link').href     = u.html_url;
-    document.getElementById('hero-github-link').href       = u.html_url;
-    document.querySelector('meta[property="og:image"]').content = u.avatar_url;
-    document.querySelector('meta[name="twitter:image"]').content = u.avatar_url;
+    const profileUrl = safeUrl(u.html_url) || '#';
+    document.getElementById('footer-github-link').href     = profileUrl;
+    document.getElementById('hero-github-link').href       = profileUrl;
+    const avatarUrl = safeUrl(u.avatar_url);
+    if (avatarUrl) {
+      document.querySelector('meta[property="og:image"]').content = avatarUrl;
+      document.querySelector('meta[name="twitter:image"]').content = avatarUrl;
+    }
 
     const bio = document.getElementById('hero-bio');
     bio.innerHTML = u.bio
@@ -749,8 +776,8 @@ async function loadProfile(){
       : '<strong>Desenvolvedor</strong> focado em automação, Python, ferramentas web e utilitários open source.';
 
     document.getElementById('hero-meta').innerHTML=`
-      <div class="meta-item">${GH_SVG} <strong>${u.public_repos}</strong> repos públicos</div>
-      <div class="meta-item">${ST_SVG} <strong>${u.followers}</strong> seguidores</div>
+      <div class="meta-item">${GH_SVG} <strong>${Number(u.public_repos)||0}</strong> repos públicos</div>
+      <div class="meta-item">${ST_SVG} <strong>${Number(u.followers)||0}</strong> seguidores</div>
       ${u.location?`<div class="meta-item">📍 ${escapeHtml(u.location)}</div>`:''}
     `;
 
@@ -760,7 +787,14 @@ async function loadProfile(){
     const img = document.getElementById('contrib-chart');
     img.src = `https://ghchart.rshah.org/ff6b35/${GH_USER}`;
     img.onerror = ()=>{
-      img.insertAdjacentHTML('afterend','<p class="contrib-error">Gráfico indisponível — acesse seu <a href="'+u.html_url+'" target="_blank" style="color:var(--fire)">perfil no GitHub</a> para ver as contribuições.</p>');
+      const p = document.createElement('p');
+      p.className = 'contrib-error';
+      const a = document.createElement('a');
+      a.href = profileUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.style.color = 'var(--fire)';
+      a.textContent = 'perfil no GitHub';
+      p.append('Gráfico indisponível — acesse seu ', a, ' para ver as contribuições.');
+      img.after(p);
       img.remove();
     };
   }catch(e){ console.warn('Profile error:',e) }
@@ -769,7 +803,7 @@ async function loadProfile(){
 async function loadRepos(){
   try{
     let page=1, all=[];
-    while(true){
+    while(page<=10){
       const batch = await ghFetch(`users/${GH_USER}/repos?per_page=100&page=${page}&sort=updated`);
       all = all.concat(batch);
       if(batch.length<100) break;
@@ -795,10 +829,11 @@ async function loadRepos(){
       : 'Verifique sua conexão e tente novamente.';
     document.getElementById('projects-grid').innerHTML=`
       <div class="error-msg" style="grid-column:1/-1">
-        ⚠️ ${e.message}
-        <span class="error-hint">${hint}</span>
-        <button class="error-retry" onclick="location.reload()">↻ Tentar novamente</button>
+        ⚠️ ${escapeHtml(e.message)}
+        <span class="error-hint">${escapeHtml(hint)}</span>
+        <button class="error-retry" id="error-retry">↻ Tentar novamente</button>
       </div>`;
+    document.getElementById('error-retry')?.addEventListener('click', () => location.reload());
     document.getElementById('stats-grid').innerHTML='';
   }
 }
