@@ -1,5 +1,5 @@
-const CACHE_NAME = 'phoenixsrd-v1';
-const STATIC_ASSETS = ['/', '/index.html'];
+const CACHE_NAME = 'phoenixsrd-v3';
+const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 // ── Install: cache static assets ──────────────────────────────
 self.addEventListener('install', event => {
@@ -37,8 +37,22 @@ self.addEventListener('fetch', event => {
   ];
   if (externalNetworkOnlyHosts.includes(requestUrl.hostname)) return;
 
-  // Cache-first for same-origin assets
+  // Network-first for navigation so deployed HTML updates promptly
   if (requestUrl.origin === self.location.origin) {
+    if (event.request.mode === 'navigate') {
+      event.respondWith(
+        fetch(event.request).then(res => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then(c => c.put('/index.html', clone));
+          }
+          return res;
+        }).catch(() => caches.match('/index.html'))
+      );
+      return;
+    }
+
+    // Cache-first for same-origin static assets
     event.respondWith(
       caches.match(event.request).then(cached => {
         if (cached) return cached;
