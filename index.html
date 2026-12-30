@@ -37,10 +37,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="phoenixsrd">
 
-<!-- Fonts -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg:#08080e; --surface:#0f0f1a; --surface2:#161625;
@@ -351,7 +347,7 @@
     </div>
     <div class="contributions-wrap reveal">
       <div class="contributions-title">contribuições — último ano</div>
-      <img id="contrib-chart" src="" alt="Gráfico de contribuições GitHub" loading="lazy">
+      <img id="contrib-chart" alt="Gráfico de contribuições GitHub" loading="lazy">
     </div>
   </div>
 </section>
@@ -556,6 +552,16 @@ function escapeHtml(str){
   }[ch]));
 }
 
+function safeExternalUrl(url){
+  if(typeof url !== 'string' || !url.trim()) return '';
+  try{
+    const parsed = new URL(url.trim(), location.origin);
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
+  }catch{
+    return '';
+  }
+}
+
 function getIcon(name){
   const n = name.toLowerCase();
   for(const[k,v] of ICON_MAP) if(n.includes(k)) return v;
@@ -655,9 +661,12 @@ function renderCards(repos){
   }
   grid.innerHTML='';
   repos.forEach(r=>{
-    const live = r.homepage&&r.homepage.trim()!=='';
+    const homepage = safeExternalUrl(r.homepage);
+    const repoUrl = safeExternalUrl(r.html_url);
+    const live = Boolean(homepage);
     const lc   = LANG_COLOR[r.language]||'#888';
     const desc = escapeHtml(DESCRIPTIONS[r.name] || r.description || 'Sem descrição — acesse o repositório para mais detalhes.');
+    if(!repoUrl) return;
     const card = document.createElement('div');
     card.className = 'project-card reveal';
     card.dataset.lang = r.language||'';
@@ -665,11 +674,11 @@ function renderCards(repos){
       <div class="project-header">
         <div class="project-icon">${getIcon(r.name)}</div>
         <div class="project-links">
-          ${live?`<a href="${r.homepage}" target="_blank" rel="noopener" class="project-link" title="Site ao vivo">${LK_SVG}</a>`:''}
-          <a href="${r.html_url}" target="_blank" rel="noopener" class="project-link" title="GitHub">${GH_SVG}</a>
+          ${live?`<a href="${escapeHtml(homepage)}" target="_blank" rel="noopener noreferrer" class="project-link" title="Site ao vivo">${LK_SVG}</a>`:''}
+          <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer" class="project-link" title="GitHub">${GH_SVG}</a>
         </div>
       </div>
-      <a href="${r.html_url}" target="_blank" rel="noopener" class="project-name">${escapeHtml(r.name)}</a>
+      <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer" class="project-name">${escapeHtml(r.name)}</a>
       <p class="project-desc">${desc}</p>
       <div class="project-footer">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
